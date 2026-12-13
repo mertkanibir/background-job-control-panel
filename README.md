@@ -1,40 +1,34 @@
 <p align="center"><img src="public/relay-wordmark.svg" width="260" alt="Relay — background job control" /></p>
 
-<p align="center">A local background queue with isolated workers, durable attempts, retries, cancellation, and an execution ledger you can inspect.</p>
+<p align="center">Run a local job queue, watch workers pick up tasks and trace every retry. SQLite keeps the execution history across restarts.</p>
 
 <p align="center">
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-149ECA?style=plastic&logo=react&logoColor=white" alt="React" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=plastic&logo=typescript&logoColor=white" alt="TypeScript" /></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js%2024-339933?style=plastic&logo=nodedotjs&logoColor=white" alt="Node.js 24" /></a>
+  <a href="#getting-started">Getting started</a> &nbsp; · &nbsp; <a href="docs/motion-demo.webm">Walkthrough</a> &nbsp; · &nbsp; <a href="#try-the-failure-workflow">Retry a failed job</a> &nbsp; · &nbsp; <a href="#api">API</a>
 </p>
 
 <p align="center">
-  <a href="https://sqlite.org/"><img src="https://img.shields.io/badge/SQLite-003B57?style=plastic&logo=sqlite&logoColor=white" alt="SQLite" /></a>
-  <a href="https://nodejs.org/api/worker_threads.html"><img src="https://img.shields.io/badge/Worker%20threads-339933?style=plastic&logo=nodedotjs&logoColor=white" alt="Worker threads" /></a>
-  <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/Playwright-2EAD33?style=plastic&logoColor=white" alt="Playwright" /></a>
+  <a href="docs/preview.png"><img src="docs/preview.png" width="960" alt="Relay processing a hash job with three worker slots and live queue metrics on desktop and mobile" /></a>
 </p>
 
-Relay makes background work inspectable. Enqueue real processing tasks, follow each worker attempt, recover exhausted jobs, and keep results across process restarts.
-
-Built with React, TypeScript, Node.js 24, native SQLite and worker threads. Runs locally without API keys, Redis, Docker or a hosted service.
-
-<p align="center">
-  <a href="docs/screenshot-dashboard.png"><img src="docs/screenshot-dashboard.png" alt="Relay showing a running hash chain, queue status, worker slots and saved results" width="960" /></a>
-</p>
+**Follow a job through the queue.** Choose **Run demo batch** to enqueue six jobs. Select a worker to inspect its current attempt, or open **Dead letters** to recover a failed job. The [pictured queue](docs/screenshot-dashboard.png) also includes a separately submitted hash job.
 
 <details>
-<summary>View the retry timeline, error recovery and mobile console</summary>
+<summary>See the activity feed, retry timeline, recovery controls and mobile console</summary>
 
 <p align="center">
-  <a href="docs/screenshot.png"><img src="docs/screenshot.png" alt="Relay showing a successful retry and its attempt timeline" width="960" /></a>
+  <a href="docs/activity.png"><img src="docs/activity.png" width="960" alt="Recent queue events while a worker processes a release archive" /></a>
 </p>
 
 <p align="center">
-  <a href="docs/screenshot-inspector-error.png"><img src="docs/screenshot-inspector-error.png" alt="Relay inspector showing a failed request and explicit retry action" width="960" /></a>
+  <a href="docs/screenshot.png"><img src="docs/screenshot.png" width="960" alt="A job that succeeded on retry and its attempt timeline" /></a>
 </p>
 
 <p align="center">
-  <a href="docs/screenshot-mobile.png"><img src="docs/screenshot-mobile.png" alt="Relay execution ledger and attempt timeline on mobile" width="390" /></a>
+  <a href="docs/screenshot-inspector-error.png"><img src="docs/screenshot-inspector-error.png" width="960" alt="Inspector with a failed request and retry action" /></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshot-mobile.png"><img src="docs/screenshot-mobile.png" width="390" alt="Execution ledger and attempt timeline on mobile" /></a>
 </p>
 
 </details>
@@ -175,6 +169,18 @@ curl -X POST http://127.0.0.1:4175/api/jobs \
 ```
 
 ## Verification
+
+<p align="center">
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-149ECA?style=plastic&logo=react&logoColor=white" alt="React" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=plastic&logo=typescript&logoColor=white" alt="TypeScript" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js%2024-339933?style=plastic&logo=nodedotjs&logoColor=white" alt="Node.js 24" /></a>
+</p>
+
+<p align="center">
+  <a href="https://sqlite.org/"><img src="https://img.shields.io/badge/SQLite-003B57?style=plastic&logo=sqlite&logoColor=white" alt="SQLite" /></a>
+  <a href="https://nodejs.org/api/worker_threads.html"><img src="https://img.shields.io/badge/Worker%20threads-339933?style=plastic&logo=nodedotjs&logoColor=white" alt="Worker threads" /></a>
+  <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/Playwright-2EAD33?style=plastic&logoColor=white" alt="Playwright" /></a>
+</p>
 
 ```sh
 npm test
