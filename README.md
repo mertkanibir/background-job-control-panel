@@ -19,11 +19,15 @@ Relay makes background work inspectable. Enqueue real processing tasks, follow e
 Built with React, TypeScript, Node.js 24, native SQLite and worker threads. Runs locally without API keys, Redis, Docker or a hosted service.
 
 <p align="center">
-  <a href="docs/screenshot.png"><img src="docs/screenshot.png" alt="Relay dashboard with real demo jobs and a retry timeline" width="960" /></a>
+  <a href="docs/screenshot-dashboard.png"><img src="docs/screenshot-dashboard.png" alt="Relay showing a running hash chain, queue status, worker slots and saved results" width="960" /></a>
 </p>
 
 <details>
-<summary>View error recovery and the mobile console</summary>
+<summary>View the retry timeline, error recovery and mobile console</summary>
+
+<p align="center">
+  <a href="docs/screenshot.png"><img src="docs/screenshot.png" alt="Relay showing a successful retry and its attempt timeline" width="960" /></a>
+</p>
 
 <p align="center">
   <a href="docs/screenshot-inspector-error.png"><img src="docs/screenshot-inspector-error.png" alt="Relay inspector showing a failed request and explicit retry action" width="960" /></a>
@@ -44,7 +48,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://127.0.0.1:5175**. The API runs on port **4175**. Both bind to localhost. Click **Run demo batch** to enqueue six actual jobs; no history or metrics are preloaded.
+Open **http://127.0.0.1:5175**. The API runs on port **4175**. Both bind to localhost. Start with an editable processor example or click **Run demo batch** to enqueue six real jobs. The queue starts empty.
 
 For the production build:
 
@@ -65,11 +69,22 @@ The Vite development proxy always targets 4175; the custom-port example is for t
 
 ## Working in the console
 
-The execution ledger and selected job stay side by side on desktop. On narrow screens, each record exposes its state, attempts and duration in a compact row, and selecting one brings the inspector above the queue. Search matches a job's name, ID or processor. Press **/** to focus search, **Escape** outside an input to close the inspector, and the **arrow keys** to move between inspector tabs.
+The **worker pool** connects the queue to the results disk. Click **Queued** or **Completed** in the diagram to filter jobs. Select a running worker to inspect its job. Set concurrency from 1 to 8, or pause new claims while active workers finish.
 
-The worker strip shows real active attempts against configured concurrency. An amber dead-letter count identifies work requiring recovery. Status always includes a written label. Motion is limited to short state transitions and a running-worker pulse; reduced-motion preferences disable both.
+The **Queue metrics** panel covers the full local database. Click **All time** to see how success rate, duration and retries are calculated. The segmented bar shows the share of all jobs in each outcome group.
 
-[Interface and identity notes](docs/DESIGN.md) describe the custom mark, layout, states and responsive behavior. [Mobile capture](docs/screenshot-mobile.png) shows the same persisted demo run as the desktop image.
+Search by name, ID or processor. Sort by a column heading or the mobile sort menu. Select a record to inspect input, output and attempt history. The inspector opens beside the ledger on desktop and above it on narrow screens.
+
+| Shortcut | Action |
+| --- | --- |
+| **?** | Show keyboard shortcuts |
+| **N** | Open a new job |
+| **/** | Focus search |
+| **Esc** | Clear search or close the inspector or dialog |
+| **←** / **→** | Switch inspector tabs |
+| **Home** / **End** | Jump to the first or last tab |
+
+See the [interaction walkthrough](docs/motion-demo.webm), [mobile capture](docs/screenshot-mobile.png) and [interface notes](docs/DESIGN.md).
 
 ## What it does
 
@@ -175,7 +190,7 @@ The automated suite contains **19 passing engine/API tests**, including actual w
 
 The Playwright smoke uses the production frontend and a temporary database. It exercises the demo, dead-letter recovery, enqueue, pause/resume, pending/running cancellation, output inspection, desktop/mobile layout and live updates. Screenshots are generated from those real jobs. CI runs the engine/API suite, TypeScript/build and Chromium smoke on Node 24.
 
-The browser checks also cover keyboard search, filtering, clearing selection, delayed detail requests that must not expose stale job data, and mobile records without sideways table scrolling. SSE snapshots preserve the mounted view. Reduced-motion checks use a real running worker. The optional capture command creates [a short interaction walkthrough](docs/motion-demo.webm) from actual browser actions.
+The browser checks also cover processor previews, eight-slot layouts at 320px, filtering from the diagram, keyboard shortcuts, desktop and mobile sorting, inspector focus and delayed detail requests. SSE snapshots preserve the mounted view. Reduced-motion checks use a real running worker. The optional capture command creates [a short interaction walkthrough](docs/motion-demo.webm) from actual browser actions.
 
 A measured local run on **November 15, 2026**, using **Node v24.22.3 / Apple M4 / macOS arm64**, processed **100 text jobs × 13,700 characters** at concurrency 3:
 

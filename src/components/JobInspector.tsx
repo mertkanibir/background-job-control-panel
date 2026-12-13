@@ -32,13 +32,23 @@ export function JobInspector({
   onClose: () => void;
 }) {
   const [tab, setTab] = useState('output');
-  const [copied, setCopied] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState('');
   if (error)
     return (
-      <aside className="inspector inspector-failed" aria-label="Job inspector" aria-busy="false">
+      <aside
+        tabIndex={-1}
+        className="inspector inspector-failed"
+        aria-label="Job inspector"
+        aria-busy="false"
+      >
         <div className="inspector-label">
-          <span><AlertTriangle size={15} />Job details</span>
-          <button className="icon-button" aria-label="Close job inspector" onClick={onClose}><X size={16} /></button>
+          <span>
+            <AlertTriangle size={15} />
+            Job details
+          </span>
+          <button className="icon-button" aria-label="Close job inspector" onClick={onClose}>
+            <X size={16} />
+          </button>
         </div>
         <div className="inspector-load-error" role="alert">
           <h3>Could not load execution record</h3>
@@ -46,19 +56,37 @@ export function JobInspector({
           <p>The queue is still available. Retry to read this record again.</p>
         </div>
         <button className="button secondary" onClick={onRetryLoad}>
-          <RotateCcw size={14} />Retry loading record
+          <RotateCcw size={14} />
+          Retry loading record
         </button>
       </aside>
     );
   if (!job)
     return (
-      <aside className="inspector inspector-empty" aria-label="Job inspector" aria-busy={loading}>
-        {loading ? <button className="icon-button loading-close" aria-label="Close job inspector" onClick={onClose}><X size={16} /></button> : null}
+      <aside
+        tabIndex={-1}
+        className="inspector inspector-empty"
+        aria-label="Job inspector"
+        aria-busy={loading}
+      >
+        {loading ? (
+          <button
+            className="icon-button loading-close"
+            aria-label="Close job inspector"
+            onClick={onClose}
+          >
+            <X size={16} />
+          </button>
+        ) : null}
         <span className="empty-icon">
           <FileJson2 size={26} />
         </span>
         <h3>{loading ? 'Loading execution record…' : 'Job details'}</h3>
-        <p>{loading ? 'Reading persisted input, output and attempt history.' : 'Select a job to inspect input, output and attempt history.'}</p>
+        <p>
+          {loading
+            ? 'Reading persisted input, output and attempt history.'
+            : 'Select a job to inspect input, output and attempt history.'}
+        </p>
       </aside>
     );
   const canCancel = ['queued', 'running', 'retrying'].includes(job.status);
@@ -68,11 +96,11 @@ export function JobInspector({
       await navigator.clipboard.writeText(
         JSON.stringify(tab === 'input' ? job.input : job.output, null, 2),
       );
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopyFeedback('Copied');
     } catch {
-      setCopied(false);
+      setCopyFeedback('Copy failed');
     }
+    setTimeout(() => setCopyFeedback(''), 2000);
   };
   const navigateTabs = (event: React.KeyboardEvent) => {
     const values = ['output', 'input', 'timeline'];
@@ -90,12 +118,12 @@ export function JobInspector({
     if (next) {
       event.preventDefault();
       setTab(next);
-      setCopied(false);
+      setCopyFeedback('');
       document.getElementById(`tab-${next}`)?.focus();
     }
   };
   return (
-    <aside className="inspector" aria-label="Job inspector">
+    <aside tabIndex={-1} className="inspector" aria-label="Job inspector">
       <div className="inspector-label">
         <span>
           <FileJson2 size={15} />
@@ -174,7 +202,7 @@ export function JobInspector({
           )}
           <small>
             {canRetry
-              ? 'Grants one extra attempt; history stays intact.'
+              ? 'Retry with the previous attempt history preserved.'
               : 'Running workers are terminated on cancellation.'}
           </small>
         </div>
@@ -191,7 +219,7 @@ export function JobInspector({
             aria-controls="inspector-panel"
             onClick={() => {
               setTab(value);
-              setCopied(false);
+              setCopyFeedback('');
             }}
             className={tab === value ? 'active' : ''}
           >
@@ -201,7 +229,7 @@ export function JobInspector({
       </div>
       <div role="tabpanel" id="inspector-panel" aria-labelledby={`tab-${tab}`}>
         {tab === 'timeline' ? (
-          <div className="timeline">
+          <div className="timeline" tabIndex={0} role="region" aria-label="Execution timeline">
             {job.events.map((event) => (
               <div className={`timeline-event event-${event.kind}`} key={event.id}>
                 <span className="timeline-icon">
@@ -232,17 +260,22 @@ export function JobInspector({
                 <FileJson2 size={13} />
                 {tab}.json
               </span>
+              <span className="copy-feedback" role="status">
+                {copyFeedback}
+              </span>
               <button
                 className="icon-button"
                 aria-label={`Copy ${tab} JSON`}
                 onClick={copy}
                 disabled={tab === 'output' && !job.output}
               >
-                {copied ? <CircleCheck size={14} /> : <Copy size={14} />}
+                {copyFeedback === 'Copied' ? <CircleCheck size={14} /> : <Copy size={14} />}
               </button>
             </div>
             {tab === 'input' || job.output ? (
-              <pre>{JSON.stringify(tab === 'input' ? job.input : job.output, null, 2)}</pre>
+              <pre tabIndex={0}>
+                {JSON.stringify(tab === 'input' ? job.input : job.output, null, 2)}
+              </pre>
             ) : (
               <div className="no-output">
                 <ChevronRight size={16} />

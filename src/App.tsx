@@ -2,25 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
-  Box,
-  CircleCheck,
+  ChevronDown,
   Clock3,
-  Cpu,
   Database,
+  Keyboard,
   Layers3,
-  Pause,
   Play,
   Plus,
-  Radio,
-  RotateCcw,
   Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import { request } from './api';
-import type { JobDetail, JobStatus, Snapshot } from './types';
-import { duration, time } from './types';
-import { JobTable } from './components/JobTable';
+import type { JobDetail, JobStatus, JobType, Snapshot } from './types';
+import { time, typeLabels } from './types';
+import { HelpDialog } from './components/HelpDialog';
+import { WorkerPool } from './components/WorkerPool';
+import { Metrics } from './components/Metrics';
+import { JobTable, MobileSort, Processors, type JobSort } from './components/JobTable';
 import { JobInspector } from './components/JobInspector';
 import { EnqueueDialog } from './components/EnqueueDialog';
 
@@ -40,13 +39,15 @@ export default function App() {
   const [error, setError] = useState('');
   const [view, setView] = useState<View>('jobs');
   const [filter, setFilter] = useState<'all' | JobStatus>('all');
+  const [sort, setSort] = useState<JobSort>({ key: 'createdAt', descending: true });
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<JobDetail | null>(null);
   const [detailError, setDetailError] = useState<{ id: string; message: string } | null>(null);
   const [detailRetry, setDetailRetry] = useState(0);
   const failedDetail = useRef<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<JobType | null>(null);
+  const [help, setHelp] = useState<'keyboard' | 'metrics' | null>(null);
   const [busy, setBusy] = useState(false);
   const activeFetch = useRef<AbortController | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
@@ -63,19 +64,34 @@ export default function App() {
   useEffect(() => {
     void refresh();
     const stream = new EventSource('/api/events');
-    let debounce: ReturnType<typeof setTimeout>;
+    let scheduled: ReturnType<typeof setTimeout> | undefined;
     stream.onopen = () => setConnected(true);
     stream.onerror = () => setConnected(false);
     stream.addEventListener('update', () => {
-      clearTimeout(debounce);
-      debounce = setTimeout(() => void refresh(), 80);
+      // Coalesce bursts without starving progress updates during sustained work.
+      if (scheduled) return;
+      scheduled = setTimeout(() => {
+        scheduled = undefined;
+        void refresh();
+      }, 80);
     });
     return () => {
       stream.close();
-      clearTimeout(debounce);
+      clearTimeout(scheduled);
       activeFetch.current?.abort();
     };
   }, [refresh]);
+  // Avoid reloading potentially large inputs and results when only other jobs change.
+  const summary = selected ? snapshot?.jobs.find((job) => job.id === selected) : null;
+  const detailVersion = summary
+    ? [
+        summary.status,
+        summary.attempts,
+        summary.progress,
+        summary.maxAttempts,
+        summary.availableAt,
+      ].join('/')
+    : snapshot?.now;
   useEffect(() => {
     if (!selected) {
       failedDetail.current = null;
@@ -101,7 +117,7 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [selected, snapshot, detailRetry]);
+  }, [selected, detailVersion, detailRetry]);
   const retryDetail = () => {
     failedDetail.current = null;
     setDetail(null);
@@ -120,24 +136,47 @@ export default function App() {
       setBusy(false);
     }
   };
+  const closeInspector = useCallback(() => {
+    const row = document.querySelector<HTMLButtonElement>(`[data-job-id="${selected}"]`);
+    setSelected(null);
+    requestAnimationFrame(() => row?.focus());
+  }, [selected]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (event.isComposing || target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || document.querySelector('dialog[open]')) return;
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.isComposing ||
+        target.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+        document.querySelector('dialog[open]')
+      )
+        return;
       if (event.key === '/' && view !== 'activity') {
         event.preventDefault();
         searchInput.current?.focus();
-      } else if (event.key === 'Escape') {
-        setSelected(null);
+      } else if (event.key === 'Escape' && selected) {
+        closeInspector();
+      } else if (event.key === '?') {
+        setHelp('keyboard');
+      } else if (event.key.toLowerCase() === 'n') {
+        event.preventDefault();
+        setCreating('text-analysis');
       }
     };
     window.addEventListener('keydown', keyboard);
     return () => window.removeEventListener('keydown', keyboard);
-  }, [view]);
+  }, [view, selected, closeInspector]);
   useEffect(() => {
-    if (!selected || !window.matchMedia('(max-width: 700px)').matches) return;
+    if (!selected) return;
     const frame = requestAnimationFrame(() => {
-      document.querySelector('.inspector')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      const inspector = document.querySelector<HTMLElement>('.inspector');
+      inspector?.focus({ preventScroll: true });
+      if (window.matchMedia('(max-width: 1059px)').matches) {
+        inspector?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
     });
     return () => cancelAnimationFrame(frame);
   }, [selected]);
@@ -147,12 +186,15 @@ export default function App() {
       (snapshot?.jobs ?? []).filter(
         (job) =>
           (view === 'dead' ? job.status === 'dead' : filter === 'all' || job.status === filter) &&
-          `${job.name} ${job.id} ${job.type}`.toLowerCase().includes(search.toLowerCase()),
+          `${job.name} ${job.id} ${job.type} ${typeLabels[job.type]}`
+            .toLowerCase()
+            .includes(search.toLowerCase()),
       ),
     [snapshot, view, filter, search],
   );
   const changeView = (next: View) => {
     setView(next);
+    setSelected(null);
     setFilter('all');
     setSearch('');
   };
@@ -160,9 +202,8 @@ export default function App() {
     setBusy(true);
     setError('');
     try {
-      const { jobs: created } = await request<{ jobs: { id: string }[] }>('/demo', {});
+      await request('/demo', {});
       changeView('jobs');
-      setSelected(created[0].id);
       await refresh();
     } catch (cause) {
       setError((cause as Error).message);
@@ -171,282 +212,194 @@ export default function App() {
     }
   };
   const title = view === 'dead' ? 'Dead letters' : view === 'activity' ? 'Activity' : 'Job queue';
-  const running = counts?.running ?? 0;
-  const capacity = snapshot?.settings.concurrency ?? 3;
+  const selectFilter = (status: JobStatus | 'all') => {
+    setFilter(status);
+    setSelected(null);
+  };
+  const filterBy = (status: JobStatus | 'all') => {
+    changeView('jobs');
+    setFilter(status);
+    if (window.matchMedia('(max-width: 740px)').matches) {
+      requestAnimationFrame(() =>
+        document.querySelector('.queue-card')?.scrollIntoView({ block: 'start' }),
+      );
+    }
+  };
+  const inspect = (id: string) => {
+    changeView('jobs');
+    setSelected(id);
+  };
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#queue-workspace">Skip to workspace</a>
-      <aside className="sidebar">
-        <a className="brand" href="/" aria-label="Relay home">
-          <img className="brand-mark" src="/relay-mark.svg" alt="" width="36" height="36" />
-          <span>relay<span className="brand-caption">JOB CONTROL</span></span>
-        </a>
-
-        <nav aria-label="Main navigation">
-          <button
-            onClick={() => changeView('jobs')}
-            className={view === 'jobs' ? 'nav-active' : ''}
-            aria-current={view === 'jobs' ? 'page' : undefined}
-          >
-            <Layers3 size={19} />
-            Job queue<span className="nav-count">{snapshot?.metrics.total ?? 0}</span>
-          </button>
-          <button
-            onClick={() => changeView('dead')}
-            className={view === 'dead' ? 'nav-active' : ''}
-            aria-current={view === 'dead' ? 'page' : undefined}
-          >
-            <ShieldAlert size={19} />
-            Dead letters
-            {counts?.dead ? <span className="nav-count nav-alert">{counts.dead}</span> : null}
-          </button>
-          <button
-            onClick={() => changeView('activity')}
-            className={view === 'activity' ? 'nav-active' : ''}
-            aria-current={view === 'activity' ? 'page' : undefined}
-          >
-            <Activity size={19} />
-            Activity
-          </button>
-        </nav>
-        <div className="sidebar-engine" title="Single local scheduler with a durable SQLite WAL store">
-          <Database size={18} />
-          <div>
-            <strong>SQLite</strong>
-            <span>LOCAL / WAL</span>
-          </div>
-          <span className="green-dot" />
-        </div>
-        <div className="sidebar-footer">
-          <span>LOCAL INSTANCE</span>
-          <span className="mono">v1.0.0</span>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <span className="breadcrumb">
-            <Database size={13} /> local / SQLite<span>/</span>
-            <strong>{title}</strong>
-          </span>
-          <div className="connection">
+      <a className="skip-link" href="#queue-workspace">
+        Skip to workspace
+      </a>
+      <header className="masthead">
+        <div className="sidebar container">
+          <a className="brand" href="/" aria-label="Relay home">
+            <img src="/relay-mark.svg" alt="" width="33" height="32" />
+            Relay
+          </a>
+          <nav aria-label="Main navigation">
+            <button
+              onClick={() => changeView('jobs')}
+              aria-current={view === 'jobs' ? 'page' : undefined}
+            >
+              <Layers3 size={16} /> Job queue
+            </button>
+            <button
+              onClick={() => changeView('dead')}
+              aria-current={view === 'dead' ? 'page' : undefined}
+            >
+              <ShieldAlert size={16} /> Dead letters
+              {counts?.dead ? <span className="nav-alert">{counts.dead}</span> : null}
+            </button>
+            <button
+              onClick={() => changeView('activity')}
+              aria-current={view === 'activity' ? 'page' : undefined}
+            >
+              <Activity size={16} /> Activity
+            </button>
+          </nav>
+          <div className="connection" role="status">
             <span className={connected ? 'green-dot' : 'offline-dot'} />
             {connected ? 'Live updates' : 'Reconnecting…'}
-            <Radio size={14} />
           </div>
-        </header>
-        <main id="queue-workspace" tabIndex={-1}>
-          <div className="view-content" key={view}>
-            <div className="page-heading">
-              <div>
-                <span className="eyebrow">{view === 'dead' ? '02 / RECOVERY' : view === 'activity' ? '03 / EVENT LOG' : '01 / EXECUTION'}</span>
-                <h1>{title}</h1>
-                <p>
-                  {view === 'dead'
-                    ? 'Inspect failed work and recover exhausted attempts.'
-                    : view === 'activity'
-                      ? 'A live record of queue transitions and worker results.'
-                      : 'A durable ledger of local work. Select a job to inspect its execution.'}
-                </p>
-              </div>
-              <div className="heading-actions">
-                <button className="button subtle" onClick={() => void runDemo()} disabled={busy}>
-                  <Play size={14} />
-                  Run demo batch
-                </button>
-                <button className="button primary" onClick={() => setCreating(true)}>
-                  <Plus size={17} />
-                  Enqueue job
-                  </button>
-              </div>
-            </div>
-            {error ? (
-              <div className="page-error" role="alert">
-                <ShieldAlert size={16} />
-                <span>{error}</span>
-                <button
-                  className="icon-button"
-                  onClick={() => setError('')}
-                  aria-label="Dismiss error"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            ) : null}
-            <section className="metric-grid" aria-label="Queue metrics">
-              <Metric
-                label="Total jobs"
-                value={snapshot?.metrics.total ?? '—'}
-                icon={<Box size={18} />}
-                detail={`${counts?.completed ?? 0} completed · ${counts?.dead ?? 0} dead letters`}
-              />
-              <Metric
-                label="Running jobs"
-                value={running}
-                suffix={`/ ${capacity}`}
-                icon={<Cpu size={18} />}
-                detail={`${counts ? counts.queued + counts.retrying : 0} queued or awaiting retry`}
-                accent
-              />
-              <Metric
-                label="Success rate"
-                value={
-                  snapshot?.metrics.successRate == null
-                    ? '—'
-                    : `${snapshot.metrics.successRate.toFixed(0)}%`
-                }
-                icon={<CircleCheck size={18} />}
-                detail="Completed / (completed + dead)"
-                title="Completed / (completed + dead letters)"
-              />
-              <Metric
-                label="Retry attempts"
-                value={snapshot?.metrics.retries ?? '—'}
-                icon={<RotateCcw size={18} />}
-                detail={`${snapshot?.metrics.failedAttempts ?? 0} failed attempts recorded`}
-              />
-            </section>
-            <section className="runtime-panel" aria-label="Queue controls">
-              <div className="runtime-heading">
-                <span className="runtime-icon">
-                  <Cpu size={19} />
-                </span>
-                <div>
-                  <h2>Worker capacity</h2>
-                  <span>
-                    {snapshot?.settings.paused
-                      ? 'New claims paused · running work continues'
-                      : 'Worker threads · one per active attempt'}
-                  </span>
-                </div>
-              </div>
-              <div
-                className="capacity-slots"
-                aria-label={`${running} running jobs across ${capacity} configured capacity slots`}
-                title="Logical concurrency slots; worker threads are created per attempt."
+          <button
+            className="icon-button keys"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            onClick={() => setHelp('keyboard')}
+          >
+            <Keyboard size={19} />
+          </button>
+        </div>
+      </header>
+      <main id="queue-workspace" className="container" tabIndex={-1}>
+        <div className="view-content" key={view}>
+          <div className="page-heading">
+            <h1>{title}</h1>
+            {snapshot?.settings.paused && <span className="paused-indicator">Queue paused</span>}
+            <div className="heading-actions">
+              <button
+                className="button"
+                title="Enqueue six jobs with retry and dead-letter examples"
+                onClick={() => void runDemo()}
+                disabled={busy || !snapshot}
               >
-                {Array.from({ length: Math.max(capacity, running) }, (_, index) => (
-                  <span
-                    key={index}
-                    className={`capacity-slot ${index < running ? 'slot-running' : 'slot-idle'} ${index >= capacity ? 'slot-draining' : ''}`}
-                    data-state={index < running ? 'running' : 'idle'}
-                    aria-label={`Capacity slot ${index + 1}: ${index < running ? (index >= capacity ? 'draining' : 'active') : 'available'}`}
-                  >
-                    <span className="slot-light" />
-                    <span className="mono">{String(index + 1).padStart(2, '0')}</span>
-                  </span>
-                ))}
+                <Play size={14} />
+                Run demo batch
+              </button>
+              <button className="button primary" onClick={() => setCreating('text-analysis')}>
+                <Plus size={17} />
+                Enqueue job
+              </button>
+            </div>
+          </div>
+          {error ? (
+            <div className="page-error" role="alert">
+              <ShieldAlert size={16} />
+              <span>{error}</span>
+              <button
+                className="icon-button"
+                onClick={() => setError('')}
+                aria-label="Dismiss error"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          ) : null}
+          <div className="overview">
+            <WorkerPool
+              snapshot={snapshot}
+              busy={busy}
+              configure={(settings) => void mutate('/settings', settings)}
+              inspect={inspect}
+              filterBy={filterBy}
+            />
+            <Metrics snapshot={snapshot} onExplain={() => setHelp('metrics')} />
+          </div>
+          {view === 'activity' ? (
+            <section className="panel activity-card" aria-label="Recent activity">
+              <div className="panel-bar">
+                <h2>
+                  <Activity size={17} />
+                  Recent activity
+                </h2>
+                <span>Latest 8 events</span>
               </div>
-              <div className="runtime-controls">
-                <label>
-                  Concurrency
-                  <select
-                    aria-label="Worker concurrency"
-                    value={capacity}
-                    disabled={busy || !snapshot}
-                    onChange={(event) =>
-                      void mutate('/settings', { concurrency: Number(event.target.value) })
-                    }
+              {snapshot?.recent.length ? (
+                snapshot.recent.map((event) => (
+                  <button
+                    className={`activity-entry event-${event.kind}`}
+                    key={event.id}
+                    onClick={() => inspect(event.job_id)}
                   >
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  className="button subtle"
-                  disabled={busy || !snapshot}
-                  onClick={() => void mutate('/settings', { paused: !snapshot?.settings.paused })}
-                >
-                  {snapshot?.settings.paused ? <Play size={14} /> : <Pause size={14} />}
-                  {snapshot?.settings.paused ? 'Resume queue' : 'Pause queue'}
-                </button>
-              </div>
-            </section>
-            {view === 'activity' ? (
-              <section className="activity-card" aria-label="Recent activity">
-                <div className="section-heading">
-                  <div>
-                    <Activity size={18} />
-                    <h2>Recent activity</h2>
-                  </div>
-                  <span>Last 8 persisted events</span>
-                </div>
-                {snapshot?.recent.length ? (
-                  snapshot.recent.map((event) => (
-                    <button
-                      className={`activity-entry event-${event.kind}`}
-                      key={event.id}
-                      onClick={() => {
-                        changeView('jobs');
-                        setSelected(event.job_id);
-                      }}
-                    >
-                      <span className="activity-indicator">
-                        <Activity size={17} />
-                      </span>
-                      <span className="event-content">
-                        <strong>{event.name}</strong>
-                        <small>{event.message}</small>
-                      </span>
-                      <span className="event-kind">{event.kind.replaceAll('_', ' ')}</span>
-                      <time className="mono">{time(event.at)}</time>
-                      <ArrowUpRight size={16} />
-                    </button>
-                  ))
-                ) : (
-                  <div className="empty-state">
-                    <Activity size={26} />
-                    <h3>No activity</h3>
-                    <p>Enqueue a job to create an event history.</p>
-                  </div>
-                )}
-              </section>
-            ) : (
-              <div className="work-grid">
-                <section className="queue-card" aria-label="Job queue">
-                  <div className="section-heading">
-                    <div>
-                      <Layers3 size={18} />
-                      <h2>{view === 'dead' ? 'Dead-letter queue' : 'Execution queue'}</h2>
-                      <span className="count-badge">{jobs.length}</span>
-                    </div>
-                    <span className="section-meta">
-                      {snapshot?.settings.paused ? (
-                        <>
-                          <span className="paused-indicator" />
-                          Paused
-                        </>
-                      ) : (
-                        <>
-                          <span className="green-dot" />
-                          Accepting jobs
-                        </>
-                      )}
+                    <span className="activity-indicator">
+                      <Activity size={17} />
                     </span>
-                  </div>
-                  <div className="queue-toolbar">
-                    {view !== 'dead' ? (
-                      <div className="filter-tabs" role="group" aria-label="Job status filter">
-                        {filters.map((item) => (
-                          <button
-                            className={filter === item.value ? 'active' : ''}
-                            aria-pressed={filter === item.value}
-                            onClick={() => setFilter(item.value)}
-                            key={item.value}
-                          >
-                            {item.label}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="muted">
-                        {counts?.dead ?? 0} jobs with exhausted retry budgets
-                      </span>
+                    <span className="event-content">
+                      <strong>{event.name}</strong>
+                      <small>{event.message}</small>
+                    </span>
+                    <span className="event-kind">{event.kind.replaceAll('_', ' ')}</span>
+                    <time className="mono">{time(event.at)}</time>
+                    <ArrowUpRight size={16} />
+                  </button>
+                ))
+              ) : (
+                <div className="empty-state">
+                  <Activity size={26} />
+                  <h3>No activity</h3>
+                  <p>Enqueue a job to start recording events.</p>
+                </div>
+              )}
+            </section>
+          ) : view === 'jobs' && snapshot?.metrics.total === 0 && !selected ? (
+            <Processors create={setCreating} />
+          ) : (
+            <div className={`work-grid ${selected ? 'with-inspector' : ''}`}>
+              <section className="panel queue-card" aria-label="Job queue">
+                <div className="queue-toolbar">
+                  {view !== 'dead' ? (
+                    <div className="filter-tabs" role="group" aria-label="Job status filter">
+                      {filters.map((item) => (
+                        <button
+                          aria-pressed={filter === item.value}
+                          onClick={() => selectFilter(item.value)}
+                          key={item.value}
+                        >
+                          {item.label}
+                          {item.value === 'all' && <span>{snapshot?.jobs.length ?? 0}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="muted">
+                      {counts?.dead ?? 0} {(counts?.dead ?? 0) === 1 ? 'job' : 'jobs'} with no
+                      retries left
+                    </span>
+                  )}
+                  <div className="queue-tools">
+                    {view === 'jobs' && (
+                      <label className="mobile-filter">
+                        <select
+                          aria-label="Job status"
+                          value={filter}
+                          onChange={(event) => selectFilter(event.target.value as typeof filter)}
+                        >
+                          {filters.map((item) => (
+                            <option key={item.value} value={item.value}>
+                              {item.label}
+                              {item.value === 'all' ? ` (${snapshot?.jobs.length ?? 0})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown size={14} />
+                      </label>
                     )}
                     <div className="search-field">
-                      <Search size={14} />
+                      <Search size={15} />
                       <input
                         ref={searchInput}
                         aria-label="Search jobs"
@@ -454,109 +407,92 @@ export default function App() {
                         placeholder="Search jobs"
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            setSearch('');
+                            event.currentTarget.blur();
+                          }
+                        }}
                       />
+                      {search ? (
+                        <button
+                          aria-label="Clear search"
+                          onClick={() => {
+                            setSearch('');
+                            searchInput.current?.focus();
+                          }}
+                        >
+                          <X size={14} />
+                        </button>
+                      ) : (
+                        <kbd>/</kbd>
+                      )}
                     </div>
+                    <MobileSort sort={sort} onSort={setSort} />
                   </div>
-                  {!snapshot ? (
-                    <div className="empty-state">
-                      <Clock3 size={26} />
-                      <h3>Connecting…</h3>
-                    </div>
-                  ) : (
-                    <JobTable
-                      jobs={jobs}
-                      selected={selected}
-                      onSelect={setSelected}
-                      now={snapshot.now}
-                      emptyMessage={
-                        view === 'dead'
-                          ? 'No dead letters'
-                          : search || filter !== 'all'
-                            ? 'No matching jobs'
-                            : 'No jobs'
-                      }
-                    />
-                  )}
-                  <div className="table-footer">
-                    <span>
-                      {snapshot?.truncated
-                        ? 'Latest 500 jobs; metrics include all jobs.'
-                        : `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} shown`}
-                    </span>
-                    <span>
-                      Mean duration{' '}
-                      <strong className="mono">
-                        {duration(snapshot?.metrics.averageDurationMs ?? null)}
-                      </strong>
-                    </span>
+                </div>
+                {!snapshot ? (
+                  <div className="empty-state">
+                    <Clock3 size={26} />
+                    <h3>Connecting…</h3>
                   </div>
-                </section>
+                ) : (
+                  <JobTable
+                    jobs={jobs}
+                    sort={sort}
+                    onSort={setSort}
+                    selected={selected}
+                    onSelect={setSelected}
+                    now={snapshot.now}
+                    emptyMessage={
+                      view === 'dead' && !search ? 'No dead letters' : 'No matching jobs'
+                    }
+                    onReset={() => {
+                      setSearch('');
+                      setFilter('all');
+                    }}
+                  />
+                )}
+                {snapshot?.truncated && (
+                  <p className="table-footer">
+                    Showing the latest 500 jobs. Metrics include all jobs.
+                  </p>
+                )}
+              </section>
+              {selected && (
                 <JobInspector
-                  key={selected ?? 'empty'}
+                  key={selected}
                   job={detail?.id === selected ? detail : null}
-                  loading={Boolean(selected && detail?.id !== selected && detailError?.id !== selected)}
+                  loading={detail?.id !== selected && detailError?.id !== selected}
                   error={detailError?.id === selected ? detailError.message : ''}
                   onRetryLoad={retryDetail}
                   busy={busy}
                   onAction={(id, action) => void mutate(`/jobs/${id}/${action}`)}
-                  onClose={() => setSelected(null)}
+                  onClose={closeInspector}
                 />
-              </div>
-            )}
-            <footer className="main-footer">
-              <span>
-                <Database size={13} />
-                State and results persist locally
-              </span>
-              <span className="mono">NODE 24 · SQLITE WAL · AT-LEAST-ONCE DELIVERY</span>
-            </footer>
-          </div>
-        </main>
-      </div>
-      {creating ? (
+              )}
+            </div>
+          )}
+          <footer className="main-footer">
+            <span>
+              <Database size={13} />
+              Local SQLite
+            </span>
+            <span>Relay v1.0.0</span>
+          </footer>
+        </div>
+      </main>
+      {creating && (
         <EnqueueDialog
-          onClose={() => setCreating(false)}
+          initialType={creating}
+          onClose={() => setCreating(null)}
           onCreated={(job) => {
-            changeView('jobs');
-            setSelected(job.id);
+            inspect(job.id);
             void refresh();
           }}
         />
-      ) : null}
-    </div>
-  );
-}
-
-function Metric({
-  label,
-  value,
-  suffix,
-  icon,
-  detail,
-  title,
-  accent = false,
-}: {
-  label: string;
-  value: number | string;
-  suffix?: string;
-  icon: React.ReactNode;
-  detail: string;
-  title?: string;
-  accent?: boolean;
-}) {
-  return (
-    <div className={`metric-card ${accent ? 'metric-accent' : ''}`} title={title}>
-      <div className="metric-label">
-        <span>{label}</span>
-        {icon}
-      </div>
-      <div className="metric-value">
-        <span className="count-change" key={String(value)}>
-          {value}
-        </span>
-        {suffix ? <small>{suffix}</small> : null}
-      </div>
-      <p>{detail}</p>
+      )}
+      {help && <HelpDialog kind={help} snapshot={snapshot} onClose={() => setHelp(null)} />}
     </div>
   );
 }

@@ -11,16 +11,18 @@ const examples: Record<JobType, string> = {
   'hash-chain': 'release-2026.10',
 };
 export function EnqueueDialog({
+  initialType,
   onClose,
   onCreated,
 }: {
+  initialType: JobType;
   onClose: () => void;
   onCreated: (job: JobDetail) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [type, setType] = useState<JobType>('text-analysis');
-  const [name, setName] = useState('Text analysis');
-  const [input, setInput] = useState(examples['text-analysis']);
+  const [type, setType] = useState<JobType>(initialType);
+  const [name, setName] = useState(typeLabels[initialType]);
+  const [input, setInput] = useState(examples[initialType]);
   const [iterations, setIterations] = useState(750000);
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [failFirst, setFailFirst] = useState(0);

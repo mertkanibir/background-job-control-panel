@@ -1,4 +1,15 @@
-import { FileText, Fingerprint, Table2 } from 'lucide-react';
+import { useMemo } from 'react';
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
+  FileText,
+  Fingerprint,
+  SearchX,
+  ShieldCheck,
+  Table2,
+} from 'lucide-react';
 import type { Job, JobType } from '../types';
 import { duration, time, typeLabels } from '../types';
 import { Status } from './Status';
@@ -13,28 +24,133 @@ export function TypeIcon({ type }: { type: JobType }) {
   );
 }
 
+const processors: [JobType, string][] = [
+  ['text-analysis', 'Count words and estimate reading time.'],
+  ['csv-summary', 'Find duplicates and missing values in a CSV.'],
+  ['hash-chain', 'Run a cancellable SHA-256 sequence.'],
+];
+
+export function Processors({ create }: { create: (type: JobType) => void }) {
+  return (
+    <section className="panel processors" aria-label="Quick start">
+      <header>
+        <h2>Start your first job</h2>
+        <p>Choose a processor to edit a sample input, or run the demo batch to try six jobs.</p>
+      </header>
+      <div className="processor-list">
+        {processors.map(([type, description]) => (
+          <button key={type} onClick={() => create(type)}>
+            <TypeIcon type={type} />
+            <span>
+              <strong>{typeLabels[type]}</strong>
+              <small>{description}</small>
+            </span>
+            <ArrowRight size={17} />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const columns = [
+  ['name', 'Job'],
+  ['type', 'Processor'],
+  ['status', 'Status'],
+  ['attempts', 'Attempts'],
+  ['duration', 'Duration'],
+  ['createdAt', 'Created'],
+] as const;
+type SortKey = (typeof columns)[number][0];
+export interface JobSort {
+  key: SortKey;
+  descending: boolean;
+}
+interface SortProps {
+  sort: JobSort;
+  onSort: (sort: JobSort) => void;
+}
+
+const sortOptions = columns.flatMap(([key, label]) =>
+  [true, false].map((descending) => ({
+    key,
+    descending,
+    label:
+      key === 'createdAt'
+        ? descending
+          ? 'Newest first'
+          : 'Oldest first'
+        : `${label}, ${descending ? 'descending' : 'ascending'}`,
+  })),
+);
+
+export function MobileSort({ sort, onSort }: SortProps) {
+  return (
+    <label className="mobile-sort">
+      <ArrowUpDown size={16} />
+      <select
+        aria-label="Sort jobs"
+        value={sortOptions.findIndex(
+          (option) => option.key === sort.key && option.descending === sort.descending,
+        )}
+        onChange={(event) => onSort(sortOptions[Number(event.target.value)])}
+      >
+        {sortOptions.map((option, index) => (
+          <option key={option.label} value={index}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const runtime = (job: Job) =>
+  job.startedAt && job.finishedAt ? job.finishedAt - job.startedAt : null;
+
 export function JobTable({
   jobs,
   selected,
   onSelect,
   now,
   emptyMessage,
-}: {
+  onReset,
+  sort,
+  onSort,
+}: SortProps & {
   jobs: Job[];
   selected: string | null;
   onSelect: (id: string) => void;
   now: number;
   emptyMessage: string;
+  onReset: () => void;
 }) {
+  const sorted = useMemo(() => {
+    const value = (job: Job) => (sort.key === 'duration' ? runtime(job) : job[sort.key]);
+    return [...jobs].sort((a, b) => {
+      const first = value(a);
+      const second = value(b);
+      if (first === null || second === null)
+        return Number(first === null) - Number(second === null);
+      const comparison =
+        typeof first === 'number' && typeof second === 'number'
+          ? first - second
+          : String(first).localeCompare(String(second));
+      return sort.descending ? -comparison : comparison;
+    });
+  }, [jobs, sort]);
   if (!jobs.length)
     return (
       <div className="empty-state">
+        {emptyMessage === 'No dead letters' ? <ShieldCheck size={26} /> : <SearchX size={26} />}
         <h3>{emptyMessage}</h3>
-        <p>{emptyMessage === 'No matching jobs'
-          ? 'Change the status filter or search term.'
-          : emptyMessage === 'No dead letters'
-            ? 'Jobs with exhausted retry budgets appear here.'
-            : 'Enqueue a job or run six real demonstration tasks.'}</p>
+        {emptyMessage === 'No matching jobs' ? (
+          <button className="button compact" onClick={onReset}>
+            Clear filters
+          </button>
+        ) : (
+          <p>Jobs with exhausted retry budgets appear here.</p>
+        )}
       </div>
     );
   return (
@@ -42,27 +158,48 @@ export function JobTable({
       <table className="job-table">
         <thead>
           <tr>
-            <th scope="col">Job</th>
-            <th scope="col">Processor</th>
-            <th scope="col">Status</th>
-            <th scope="col">Attempts</th>
-            <th scope="col">Duration</th>
-            <th scope="col">Created</th>
+            {columns.map(([key, label]) => (
+              <th
+                key={key}
+                scope="col"
+                aria-sort={
+                  sort.key === key ? (sort.descending ? 'descending' : 'ascending') : 'none'
+                }
+              >
+                <button
+                  onClick={() =>
+                    onSort({ key, descending: sort.key === key ? !sort.descending : false })
+                  }
+                >
+                  {label}
+                  {sort.key !== key ? (
+                    <ArrowUpDown size={12} />
+                  ) : sort.descending ? (
+                    <ArrowDown size={13} />
+                  ) : (
+                    <ArrowUp size={13} />
+                  )}
+                </button>
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {jobs.map((job) => (
+          {sorted.map((job) => (
             <tr key={job.id} className={selected === job.id ? 'selected' : ''}>
               <td>
                 <button
                   className="job-select"
                   onClick={() => onSelect(job.id)}
-                  aria-label={`Inspect ${job.name}`}
+                  data-job-id={job.id}
                   aria-pressed={selected === job.id}
                 >
                   <TypeIcon type={job.type} />
                   <span>
-                    <strong title={job.name}>{job.name}</strong>
+                    <strong title={job.name}>
+                      <span className="sr-only">Inspect </span>
+                      {job.name}
+                    </strong>{' '}
                     <small className="mono">{job.id.slice(0, 8)}</small>
                   </span>
                 </button>
@@ -86,10 +223,10 @@ export function JobTable({
                   <span className="muted"> / {job.maxAttempts}</span>
                 </span>
               </td>
-              <td className="mono">
-                {duration(job.startedAt && job.finishedAt ? job.finishedAt - job.startedAt : null)}
+              <td className="mono">{duration(runtime(job))}</td>
+              <td className="mono muted">
+                <time title={new Date(job.createdAt).toLocaleString()}>{time(job.createdAt)}</time>
               </td>
-              <td className="mono muted">{time(job.createdAt)}</td>
             </tr>
           ))}
         </tbody>

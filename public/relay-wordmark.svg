@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="420" height="100" viewBox="0 0 420 100" fill="none">
-  <rect width="420" height="100" fill="#172E35"/>
-  <g transform="translate(24 26)">
-    <path d="M10 13h12v10H10zM26 25h12v10H26z" stroke="#F4F2EB" stroke-width="2.5"/>
-    <path d="M16 23v8h10M32 25v-8H22" stroke="#F4F2EB" stroke-width="2.5"/>
-    <path d="M28 11h8v8m-8 0 8-8" stroke="#E6A449" stroke-width="2.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="404" height="96" viewBox="0 0 404 96" role="img" aria-label="Relay background job control">
+  <rect width="404" height="96" rx="12" fill="#151618"/>
+  <g transform="translate(24 24) scale(1.4)" fill="#ff8136">
+    <path d="M.5 13 9 1.5h12L12.5 13zM15.5 13 24 1.5h3c7 0 10.5 6.3 6.2 12l-5.3 7.1H16L22 13zM.5 32.5l12.3-16.3h9L9.6 32.5zM26.4 23.6l6.5 8.9H20.8l-6.4-8.9z"/>
   </g>
-  <text x="91" y="64" fill="#F4F2EB" font-family="Helvetica,Arial,sans-serif" font-size="48" font-weight="600" letter-spacing="-2">relay</text>
-  <path d="M235 30v40" stroke="#567077"/>
-  <text x="256" y="47" fill="#C1CBC8" font-family="monospace" font-size="12" letter-spacing="1.5">BACKGROUND</text>
-  <text x="256" y="65" fill="#C1CBC8" font-family="monospace" font-size="12" letter-spacing="1.5">JOB CONTROL</text>
+  <text x="86" y="63" fill="#f2f3f5" font-family="DM Sans,Helvetica,Arial,sans-serif" font-size="44" font-weight="700" letter-spacing="-2">Relay</text>
+  <path d="M223 25v46" stroke="#414349"/>
+  <g fill="#c4c6cb" font-family="IBM Plex Mono,monospace" font-size="13" letter-spacing="2">
+    <text x="247" y="43">BACKGROUND</text>
+    <text x="247" y="63">JOB CONTROL</text>
+  </g>
 </svg>

@@ -1,44 +1,44 @@
-# Relay interface and identity
+# Relay console
 
-The interface is an operations workbench for one local queue. Its visual hierarchy follows what an operator needs to do: see execution state, control claims, select a record, then inspect the result or recover a failure.
+The worker pool is a live map of one local queue. An operator can start with an example, watch a worker claim it, inspect the result, and recover a failed attempt from the same screen.
 
-## Identity
+## Identity and artwork
 
-The [Relay mark](../public/relay-mark.svg) connects two outlined execution blocks. The offset connection suggests handing work from a queue to a worker; the small amber arrow indicates the next claim. It is an original, editable SVG used for the app identity and favicon. The [wordmark](../public/relay-wordmark.svg) pairs it with a plain lowercase name and the tool's purpose.
+The [Relay mark](../public/relay-mark.svg) uses a broken orange R on a 36 × 34 grid. Its angled strokes repeat in the traces between the queue and the worker slots. The [wordmark](../public/relay-wordmark.svg) uses the same symbol beside the product name.
 
-The mark uses a 48-unit grid, 2.5-unit strokes and three colors. It remains legible at favicon size. Leave at least 6 units of empty space around it when using it elsewhere. Keep the amber arrow intact; it is the distinguishing part of the symbol.
+The [queue](../public/queue-device.svg) and [results disk](../public/result-disk.svg) are original SVG illustrations. Their edges, vents and inset lights use reusable SVG shapes. The two devices sit over an SVG circuit in [WorkerPool.tsx](../src/components/WorkerPool.tsx). HTML controls above the circuit keep labels sharp and focusable as the diagram changes size.
 
 | Role | Color | Use |
 | --- | --- | --- |
-| Ink | `#172e35` | Masthead, primary action, inspector rule |
-| Paper | `#fffefa` | Execution records, inspector and forms |
-| Work surface | `#f3f2ed` | Page background |
-| Amber | `#e6a449` | Brand arrow and masthead rule |
-| Active | `#116b62` | Running metric and worker feedback |
-| Failure | `#ab402b` | Dead-letter labels; failures also have text |
+| Work surface | `#101113` | Page background |
+| Panel | `#191a1d` | Queue, inspector and metrics |
+| Orange | `#ff8a42` | Primary action, active tabs and input path |
+| Mint | `#5dd6a7` | Completed work and result path |
+| Coral | `#ff8378` | Dead letters and errors |
+| Gold | `#eac36d` | Retry and pause states |
 
-DM Sans is bundled for interface text. IBM Plex Mono is bundled for IDs, timestamps, numerical values, labels and code. Fonts and image assets are served from the same origin as the app. No external font or image services are used.
+DM Sans carries the controls and job names. IBM Plex Mono distinguishes IDs, timestamps, capacity labels and payloads. Both fonts and all artwork are bundled locally.
 
-## Layout
+## Reading the diagram
 
-- The horizontal masthead exposes queue, recovery and event-log views without a large permanent sidebar.
-- Four counters share one ruled strip, rather than competing as independent cards. Every value comes from the queue snapshot; there is no seeded history or synthetic telemetry.
-- Capacity positions are logical slots. They do not imply persistent worker identities, because each attempt creates a worker thread.
-- Desktop uses a ledger and inspector together. The table keeps predictable column widths, with contained scrolling at intermediate widths.
-- At 700px and below, the table becomes compact execution records exposing status, attempts and duration without horizontal scrolling. The selected inspector moves above the queue. Selecting a record scrolls it into view.
-- Empty, loading, error, disconnected, paused and terminal states use direct language. Switching records hides the previous record immediately while the new request is pending, so its actions cannot be mistaken for the new selection. A failed detail request shows a terminal error with an explicit retry action; live queue updates preserve that state.
+- **Queued** filters the list to jobs waiting for their first or next claim in the queued state. Scheduled retries have their own filter.
+- **Worker pool** draws one position per concurrency slot. Each active attempt gets a lit path. Selecting an active slot opens the matching job when it is present in the latest 500 records. The queue count includes older jobs.
+- **Concurrency** accepts 1–8. Lowering it while the queue is busy leaves surplus slots marked **Draining** until active work finishes. Slot numbers describe capacity positions. Threads are created for individual attempts.
+- **Pause queue** stops new claims. Any work already running continues.
+- **Completed** filters the list to jobs with a saved result.
 
-## Interaction and accessibility
+The segmented meter partitions all stored jobs into completed, dead and other states. **All time** explains the figures and breaks down the remaining jobs. The success percentage uses only completed jobs and dead letters.
 
-Search matches name, ID and processor. `/` focuses it unless the user is typing, composing text or using the native dialog. Escape closes the inspector outside text inputs. Inspector tabs support Left/Right, Home and End. The native enqueue dialog retains browser focus handling and Escape behavior. A skip link moves keyboard users past the masthead.
+## Working with the queue
 
-Text accompanies every status color. Focus rings are visible on controls. Primary actions use plain language. Animations are short and limited to state feedback; the running pulse and all transitions stop under `prefers-reduced-motion`.
+An empty queue offers editable examples for all three processors. Opening one leaves the database untouched. **Run demo batch** creates six real jobs and keeps the whole queue visible.
 
-## Reproducing the captures
+Column headings sort the ledger. Compact layouts offer native sort and status controls. Search matches a job name, ID, processor code or displayed processor name. The inspector opens beside the ledger on desktop and above it on narrow screens. A failed detail request stays visible until the operator explicitly retries it. Changing records immediately hides the previous record's actions.
 
-Run `npm run build`, then `npm run test:browser`. The smoke starts a production server with a temporary SQLite database, executes the real six-job demo, waits for five successes and one dead letter, selects the retry timeline, and saves:
+Press **?** for shortcuts, **N** for a new job and **/** to focus search. **Escape** clears an active search or closes a dialog or inspector. Inspector tabs support Left, Right, Home and End. State labels supplement the signal colors. Reduced motion disables the moving packets, slot pulse and transitions.
 
-- [Desktop](screenshot.png): 1600px wide, full-page capture.
-- [Mobile](screenshot-mobile.png): 390px wide, full-page capture.
+## Captures
 
-`npm run test:browser -- --record-motion` also refreshes [the interaction recording](motion-demo.webm). Screenshots disable in-flight animations for consistent capture. They contain generated demonstration inputs, not private user records. The temporary database is removed when the smoke exits.
+After `npm run build`, run `npm run test:browser` to regenerate the [retry timeline](screenshot.png), [mobile inspector](screenshot-mobile.png), [320px recovery view](screenshot-mobile-narrow.png) and [detail error](screenshot-inspector-error.png).
+
+`npm run test:browser -- --record-motion` also captures the [dashboard](screenshot-dashboard.png) and [walkthrough](motion-demo.webm) against a fresh temporary database. The walkthrough runs the built-in batch and adds a hash chain to show the live worker path. IDs, timestamps, progress and durations vary between runs. Set `RELAY_CAPTURE_DIR` to also save 1440 × 960 and 390 × 844 viewport PNGs there.
