@@ -3,7 +3,7 @@
 <p align="center">Run a local job queue, watch workers pick up tasks and trace every retry. SQLite keeps the execution history across restarts.</p>
 
 <p align="center">
-  <a href="#getting-started">Getting started</a> &nbsp; · &nbsp; <a href="docs/motion-demo.webm">Walkthrough</a> &nbsp; · &nbsp; <a href="#try-the-failure-workflow">Retry a failed job</a> &nbsp; · &nbsp; <a href="#api">API</a>
+  <a href="#getting-started">Getting started</a> &nbsp; · &nbsp; <a href="docs/demo-15s.mp4">15-second demo</a> &nbsp; · &nbsp; <a href="docs/motion-demo.webm">Walkthrough</a> &nbsp; · &nbsp; <a href="#try-the-failure-workflow">Retry a failed job</a> &nbsp; · &nbsp; <a href="#api">API</a>
 </p>
 
 <p align="center">
