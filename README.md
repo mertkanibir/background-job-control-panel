@@ -3,8 +3,14 @@
 <p align="center">Run a local job queue, watch workers pick up tasks and trace every retry. SQLite keeps the execution history across restarts.</p>
 
 <p align="center">
-  <a href="#getting-started">Getting started</a> &nbsp; · &nbsp; <a href="docs/demo-15s.mp4">15-second demo</a> &nbsp; · &nbsp; <a href="docs/motion-demo.webm">Walkthrough</a> &nbsp; · &nbsp; <a href="#try-the-failure-workflow">Retry a failed job</a> &nbsp; · &nbsp; <a href="#api">API</a>
+  <a href="#getting-started">Getting started</a> &nbsp; · &nbsp; <a href="#15-second-demo">15-second demo</a> &nbsp; · &nbsp; <a href="docs/motion-demo.webm">Walkthrough</a> &nbsp; · &nbsp; <a href="#try-the-failure-workflow">Retry a failed job</a> &nbsp; · &nbsp; <a href="#api">API</a>
 </p>
+
+## 15-second demo
+
+Resume six sample jobs, inspect a dead letter and see the failed job succeed on its third attempt.
+
+https://github.com/user-attachments/assets/096028a5-be9a-4a4d-bc4c-9dbeb23a99d4
 
 <p align="center">
   <a href="docs/preview.png"><img src="docs/preview.png" width="960" alt="Relay processing a hash job with three worker slots and live queue metrics on desktop and mobile" /></a>
